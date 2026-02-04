@@ -1,0 +1,344 @@
+import com.sun.net.httpserver.*;
+import java.io.*;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class RideService {
+
+    static class Ride {
+        String id;
+        String client;
+        String driver;
+        String startLocation;
+        String endLocation;
+        String status;
+        double price;
+
+        public Ride(String client, String driver, String startLocation, String endLocation, double price) {
+            this.id = UUID.randomUUID().toString();
+            this.client = client;
+            this.driver = driver;
+            this.startLocation = startLocation;
+            this.endLocation = endLocation;
+            this.status = "CREATED";
+            this.price = price;
+        }
+
+        public String toJson() {
+            return String.format(
+                    "{\"id\":\"%s\",\"client\":\"%s\",\"driver\":\"%s\",\"start\":\"%s\",\"end\":\"%s\",\"status\":\"%s\",\"price\":%.2f}",
+                    id, client, driver, startLocation, endLocation, status, price
+            );
+        }
+    }
+
+    static Map<String, Ride> rides = new HashMap<>();
+
+    public static void main(String[] args) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
+        server.createContext("/rides", new RideHandler());
+        server.setExecutor(null);
+        server.start();
+        System.out.println("Ride Service running on http://localhost:8080");
+    }
+
+    static class RideHandler implements HttpHandler {
+
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+
+            try {
+                if (method.equals("POST") && path.equals("/rides")) {
+                    createRide(exchange);
+                } else if (method.equals("GET") && path.startsWith("/rides/")) {
+                    getRide(exchange);
+                } else if (method.equals("PUT") && path.endsWith("/status")) {
+                    updateStatus(exchange);
+                } else {
+                    sendResponse(exchange, 404, "Not found");
+                }
+            } catch (Exception e) {
+                sendResponse(exchange, 500, "Server error: " + e.getMessage());
+            }
+        }
+
+        private void createRide(HttpExchange exchange) throws IOException {
+            String body = readBody(exchange.getRequestBody());
+            String[] data = body.split(",");
+            Ride ride = new Ride(data[0], data[1], data[2], data[3], Double.parseDouble(data[4]));
+            rides.put(ride.id, ride);
+            sendResponse(exchange, 201, ride.toJson());
+        }
+
+        private void getRide(HttpExchange exchange) throws IOException {
+            String id = exchange.getRequestURI().getPath().split("/")[2];
+            Ride ride = rides.get(id);
+            if (ride == null) {
+                sendResponse(exchange, 404, "Ride not found");
+                return;
+            }
+            sendResponse(exchange, 200, ride.toJson());
+        }
+
+        private void updateStatus(HttpExchange exchange) throws IOException {
+            String[] parts = exchange.getRequestURI().getPath().split("/");
+            String id = parts[2];
+            String newStatus = readBody(exchange.getRequestBody());
+            Ride ride = rides.get(id);
+            if (ride == null) {
+                sendResponse(exchange, 404, "Ride not found");
+                return;
+            }
+            ride.status = newStatus;
+            sendResponse(exchange, 200, ride.toJson());
+        }
+
+        private String readBody(InputStream is) throws IOException {
+            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
+        private void sendResponse(HttpExchange ex, int code, String response) throws IOException {
+            ex.sendResponseHeaders(code, response.getBytes().length);
+            OutputStream os = ex.getResponseBody();
+            os.write(response.getBytes());
+            os.close();
+        }
+    }
+}
+
+
+
+
+
+
+
+// ORDER
+
+import com.sun.net.httpserver.*;
+import java.io.*;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class OrderService {
+
+    static class Order {
+        String id;
+        String customer;
+        String product;
+        int quantity;
+        double totalPrice;
+        String status;
+
+        public Order(String customer, String product, int quantity, double totalPrice) {
+            this.id = UUID.randomUUID().toString();
+            this.customer = customer;
+            this.product = product;
+            this.quantity = quantity;
+            this.totalPrice = totalPrice;
+            this.status = "CREATED";
+        }
+
+        public String toJson() {
+            return String.format(
+                    "{\"id\":\"%s\",\"customer\":\"%s\",\"product\":\"%s\",\"quantity\":%d,\"totalPrice\":%.2f,\"status\":\"%s\"}",
+                    id, customer, product, quantity, totalPrice, status
+            );
+        }
+    }
+
+    static Map<String, Order> orders = new HashMap<>();
+
+    public static void main(String[] args) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(8081), 0);
+        server.createContext("/orders", new OrderHandler());
+        server.setExecutor(null);
+        server.start();
+        System.out.println("Order Service running on http://localhost:8081");
+    }
+
+    static class OrderHandler implements HttpHandler {
+
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+
+            try {
+                if (method.equals("POST") && path.equals("/orders")) {
+                    createOrder(exchange);
+                } else if (method.equals("GET") && path.startsWith("/orders/")) {
+                    getOrder(exchange);
+                } else if (method.equals("PUT") && path.endsWith("/status")) {
+                    updateStatus(exchange);
+                } else {
+                    sendResponse(exchange, 404, "Not found");
+                }
+            } catch (Exception e) {
+                sendResponse(exchange, 500, "Server error: " + e.getMessage());
+            }
+        }
+
+        private void createOrder(HttpExchange exchange) throws IOException {
+            String body = readBody(exchange.getRequestBody());
+            String[] data = body.split(",");
+            Order order = new Order(data[0], data[1], Integer.parseInt(data[2]), Double.parseDouble(data[3]));
+            orders.put(order.id, order);
+            sendResponse(exchange, 201, order.toJson());
+        }
+
+        private void getOrder(HttpExchange exchange) throws IOException {
+            String id = exchange.getRequestURI().getPath().split("/")[2];
+            Order order = orders.get(id);
+            if (order == null) {
+                sendResponse(exchange, 404, "Order not found");
+                return;
+            }
+            sendResponse(exchange, 200, order.toJson());
+        }
+
+        private void updateStatus(HttpExchange exchange) throws IOException {
+            String[] parts = exchange.getRequestURI().getPath().split("/");
+            String id = parts[2];
+            String newStatus = readBody(exchange.getRequestBody());
+            Order order = orders.get(id);
+            if (order == null) {
+                sendResponse(exchange, 404, "Order not found");
+                return;
+            }
+            order.status = newStatus;
+            sendResponse(exchange, 200, order.toJson());
+        }
+
+        private String readBody(InputStream is) throws IOException {
+            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
+        private void sendResponse(HttpExchange ex, int code, String response) throws IOException {
+            ex.sendResponseHeaders(code, response.getBytes().length);
+            OutputStream os = ex.getResponseBody();
+            os.write(response.getBytes());
+            os.close();
+        }
+    }
+}
+
+
+
+
+
+// MOVIE 
+
+
+import com.sun.net.httpserver.*;
+import java.io.*;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+public class TicketService {
+
+    static class Ticket {
+        String id;
+        String customer;
+        String movie;
+        int seatNumber;
+        double price;
+        String status;
+
+        public Ticket(String customer, String movie, int seatNumber, double price) {
+            this.id = UUID.randomUUID().toString();
+            this.customer = customer;
+            this.movie = movie;
+            this.seatNumber = seatNumber;
+            this.price = price;
+            this.status = "RESERVED";
+        }
+
+        public String toJson() {
+            return String.format(
+                    "{\"id\":\"%s\",\"customer\":\"%s\",\"movie\":\"%s\",\"seat\":%d,\"price\":%.2f,\"status\":\"%s\"}",
+                    id, customer, movie, seatNumber, price, status
+            );
+        }
+    }
+
+    static Map<String, Ticket> tickets = new HashMap<>();
+
+    public static void main(String[] args) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(8082), 0);
+        server.createContext("/tickets", new TicketHandler());
+        server.setExecutor(null);
+        server.start();
+        System.out.println("Ticket Service running on http://localhost:8082");
+    }
+
+    static class TicketHandler implements HttpHandler {
+
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getPath();
+
+            try {
+                if (method.equals("POST") && path.equals("/tickets")) {
+                    createTicket(exchange);
+                } else if (method.equals("GET") && path.startsWith("/tickets/")) {
+                    getTicket(exchange);
+                } else if (method.equals("PUT") && path.endsWith("/status")) {
+                    updateStatus(exchange);
+                } else {
+                    sendResponse(exchange, 404, "Not found");
+                }
+            } catch (Exception e) {
+                sendResponse(exchange, 500, "Server error: " + e.getMessage());
+            }
+        }
+
+        private void createTicket(HttpExchange exchange) throws IOException {
+            String body = readBody(exchange.getRequestBody());
+            String[] data = body.split(",");
+            Ticket ticket = new Ticket(data[0], data[1], Integer.parseInt(data[2]), Double.parseDouble(data[3]));
+            tickets.put(ticket.id, ticket);
+            sendResponse(exchange, 201, ticket.toJson());
+        }
+
+        private void getTicket(HttpExchange exchange) throws IOException {
+            String id = exchange.getRequestURI().getPath().split("/")[2];
+            Ticket ticket = tickets.get(id);
+            if (ticket == null) {
+                sendResponse(exchange, 404, "Ticket not found");
+                return;
+            }
+            sendResponse(exchange, 200, ticket.toJson());
+        }
+
+        private void updateStatus(HttpExchange exchange) throws IOException {
+            String[] parts = exchange.getRequestURI().getPath().split("/");
+            String id = parts[2];
+            String newStatus = readBody(exchange.getRequestBody());
+            Ticket ticket = tickets.get(id);
+            if (ticket == null) {
+                sendResponse(exchange, 404, "Ticket not found");
+                return;
+            }
+            ticket.status = newStatus;
+            sendResponse(exchange, 200, ticket.toJson());
+        }
+
+        private String readBody(InputStream is) throws IOException {
+            return new String(is.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
+        private void sendResponse(HttpExchange ex, int code, String response) throws IOException {
+            ex.sendResponseHeaders(code, response.getBytes().length);
+            OutputStream os = ex.getResponseBody();
+            os.write(response.getBytes());
+            os.close();
+        }
+    }
+}
+
